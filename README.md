@@ -1,5 +1,10 @@
 # cellpaste
 
+[![npm](https://img.shields.io/npm/v/cellpaste?label=npm)](https://www.npmjs.com/package/cellpaste)
+[![downloads](https://img.shields.io/npm/d18m/cellpaste)](https://www.npmjs.com/package/cellpaste)
+[![tests](https://img.shields.io/github/actions/workflow/status/gabibtw/cellpaste/test.yml?branch=main&label=tests)](https://github.com/gabibtw/cellpaste/actions/workflows/test.yml)
+[![license](https://img.shields.io/npm/l/cellpaste)](LICENSE)
+
 Copy and paste cells between web pages and Excel, Google Sheets or LibreOffice, and read `.xlsx` files, without breaking them.
 
 **[Try the demo](https://gabibtw.github.io/cellpaste/)** · [Türkçe](#türkçe)
