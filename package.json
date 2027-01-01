@@ -1,6 +1,6 @@
 {
   "name": "cellpaste",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Copy and paste cells between web pages and Excel, Google Sheets or LibreOffice without breaking them: leading zeros, long numbers, decimals, line breaks and merged cells stay intact.",
   "type": "module",
   "license": "MIT",

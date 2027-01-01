@@ -16,7 +16,7 @@ Or without a build step:
 
 ```html
 <script type="module">
-  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste/dist/index.js';
+  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste@0.1/dist/index.js';
 </script>
 ```
 
