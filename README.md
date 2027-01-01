@@ -5,13 +5,13 @@
 [![tests](https://img.shields.io/github/actions/workflow/status/gabibtw/cellpaste/test.yml?branch=main&label=tests)](https://github.com/gabibtw/cellpaste/actions/workflows/test.yml)
 [![license](https://img.shields.io/npm/l/cellpaste)](LICENSE)
 
-Copy and paste cells between web pages and Excel, Google Sheets or LibreOffice, and read `.xlsx` files, without breaking them.
+Copy and paste cells between web pages and Excel, Google Sheets or LibreOffice, and read `.xlsx` and CSV files, without breaking them.
 
 **[Try the demo](https://gabibtw.github.io/cellpaste/)** · [Türkçe](#türkçe)
 
 - **Paste:** turn what people copied from a spreadsheet into rows and columns, or straight into your form fields.
 - **Copy:** put a table on the clipboard so that `01234` stays `01234`, long numbers keep their digits and `3-4` does not become a date.
-- **Open a file:** read an `.xlsx` file and get the same result as from a paste.
+- **Open a file:** read an `.xlsx` or CSV file and get the same result as from a paste.
 - No dependencies, TypeScript types included, runs in the browser. Nothing leaves the page.
 
 ```sh
@@ -22,7 +22,7 @@ Or without a build step:
 
 ```html
 <script type="module">
-  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste@0.2/dist/index.js';
+  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste@0.3/dist/index.js';
 </script>
 ```
 
@@ -90,7 +90,7 @@ Strings are sent as text, numbers as numbers, dates as dates. So `'=1+1'` is not
 
 Call `copyCells` directly from a click or a key press; browsers refuse it elsewhere. Inside your own `copy` or `dragstart` handler use `writeCells(event, rows)`. `toClipboard(rows)` gives you the `{ html, text }` itself.
 
-## Read an Excel file
+## Read an Excel or CSV file
 
 ```js
 import { readFile } from 'cellpaste/file';
@@ -115,6 +115,7 @@ input.addEventListener('change', async () => {
 | `includeHidden` | Hidden and filtered rows and hidden columns are left out, as in a paste. `true` reads them. |
 | `fillMerged` | Repeats the content of merged cells. |
 | `maxCells` | A larger sheet is refused. 5 million by default. |
+| `separator`, `encoding`, `decimal` | Only for [CSV files](#csv-files). |
 
 - `417` shown as `00417` stays `'00417'`, in `values` too.
 - An error such as `#DIV/0!` stays visible. It does not turn into an empty cell.
@@ -122,7 +123,19 @@ input.addEventListener('change', async () => {
 - Numbers without a format are given in full, where Excel shortens them to `1.23E+11`.
 - Formulas give the result that was saved in the file. Nothing is calculated, so they are empty if the program that wrote the file saved no results.
 
-If a file cannot be read, you get a `FileError` whose `code` is `xls` (old format), `password`, `not-xlsx`, `damaged`, `too-large` or `no-sheet`. Old `.xls` files, colours and images are not read, and files cannot be written.
+### CSV files
+
+`readFile` takes CSV files too, and the text files that Excel saves. `source` is `'csv'` then, and `separator` and `encoding` tell you how the file was read.
+
+- **Separator:** in Turkey, Germany and many other countries Excel writes semicolons instead of commas. Commas, semicolons, tabs and `|` are recognized, and so is a first line such as `sep=;`.
+- **Letters:** UTF-8 and UTF-16 are recognized. Excel's plain "CSV" is in an older encoding that the file does not name. It is chosen by `locale`: with `'tr-TR'` you get `Şığ`, not `Þýð`. This is the one thing that can come out wrong, for example with a Polish file in a German browser. Let people choose the `encoding` if that happens to you.
+- **Numbers:** a CSV file does not say whether `1.234` is a thousand or a little more than one, so numbers stay text in `values`. With `decimal: ','` or `'.'` they become numbers, except for codes such as `00417`.
+- `="00417"`, a trick to make Excel keep the zeros, is read as `00417`.
+- A file whose letters cannot be read, such as one saved as "CSV (MS-DOS)", is refused with the code `encoding` in most cases. Saving it as "CSV UTF-8" helps.
+
+### Errors
+
+If a file cannot be read, you get a `FileError` whose `code` is `xls` (old format), `password`, `not-xlsx` (neither `.xlsx` nor CSV), `damaged`, `too-large`, `no-sheet` or `encoding`. Old `.xls` files, colours and images are not read, and files cannot be written.
 
 It needs no page, so it also runs in a Web Worker and in Node.js. Use a worker for large files. Browsers: Chrome and Edge 92, Firefox 113, Safari 16.4 or later.
 
@@ -134,7 +147,7 @@ It needs no page, so it also runs in a Web Worker and in Node.js. Use a worker f
 - Only text is read from a paste. Colours, formulas and images are not.
 - Filling several fields cannot be undone with Ctrl+Z.
 - `parseNumber('1.234,50 ₺', ',')` is exported too. It returns `undefined` for anything that is not a number, such as `007` or `12:30`.
-- The tests need Node.js 22 or later: `npm test`. `npm run demo` starts the demo.
+- The tests need Node.js 22 or later: `npm test`. `npm run demo` starts the demo. `npm run test:browsers -- firefox` tries the library in a real browser; `npx playwright install firefox` downloads it first.
 
 ## Türkçe
 
@@ -142,7 +155,7 @@ Web sayfaları ile Excel, Google Sheets ve LibreOffice arasında hücreleri bozm
 
 - **Yapıştırma:** tablodan kopyalananı satır ve sütunlara ayırır ya da doğrudan form kutularına dağıtır.
 - **Kopyalama:** tabloyu panoya öyle koyar ki `01234` sıfırını, uzun numaralar basamaklarını korur, `3-4` tarihe dönmez.
-- **Dosya açma:** `.xlsx` dosyasını okur, yapıştırmayla aynı sonucu verir.
+- **Dosya açma:** `.xlsx` ve CSV dosyalarını okur, yapıştırmayla aynı sonucu verir.
 
 ```js
 import { copyCells, pasteIntoFields, readCells } from 'cellpaste';
@@ -165,7 +178,7 @@ dugme.addEventListener('click', () => copyCells([['01234', 1234.5, new Date()]])
 
 Ondalık işareti tahmin edilmez: Excel bunu panoya yazar, kütüphane oradan okur. Düz metinde bu bilgi olmadığı için sayılar metin kalır; `readCells(event, { decimal: ',' })` ile belirtebilirsiniz. Excel panoya yalnızca ekranda görüneni koyar. Basamakları eksik olan `1,23E+11` bu yüzden sayı sayılmaz, metin kalır; kopyalamadan önce hücreye sayı biçimi verin.
 
-### Excel dosyası okuma
+### Excel ve CSV dosyası okuma
 
 ```js
 import { readFile } from 'cellpaste/file';
@@ -177,7 +190,9 @@ sheet.rowNumbers;  // [1, 2, 5]                              dosyadaki satır nu
 sheet.unformatted; // sayı biçimi tanınmayan hücreler
 ```
 
-Gizli ve filtrelenmiş satırlar atlanır, `includeHidden: true` ile okunur. `#DIV/0!` gibi hatalar boş hücreye dönmez, görünür kalır. Tanınmayan sayı biçimi tahmin edilmez: düz sayı verilir ve hücre `unformatted` içinde bildirilir. Dosya okunamazsa `FileError` gelir; nedeni `code` alanındadır (`xls`, `password`, `not-xlsx`, `damaged`, `too-large`, `no-sheet`). Eski `.xls` dosyaları, renkler ve resimler okunmaz, dosya yazılmaz.
+Gizli ve filtrelenmiş satırlar atlanır, `includeHidden: true` ile okunur. `#DIV/0!` gibi hatalar boş hücreye dönmez, görünür kalır. Tanınmayan sayı biçimi tahmin edilmez: düz sayı verilir ve hücre `unformatted` içinde bildirilir. Dosya okunamazsa `FileError` gelir; nedeni `code` alanındadır (`xls`, `password`, `not-xlsx`, `damaged`, `too-large`, `no-sheet`, `encoding`). Eski `.xls` dosyaları, renkler ve resimler okunmaz, dosya yazılmaz.
+
+CSV dosyasında ayırıcı (`;`, `,`, sekme, `|`) ve UTF-8 kendiliğinden tanınır. Excel'in eski türdeki "CSV" dosyası harflerinin hangi kodlamada olduğunu söylemez; `locale: 'tr-TR'` ile `Şığ` doğru okunur, gerekirse `encoding` ile belirtebilirsiniz. CSV `1.234` sayısının bin mi, bir küsur mu olduğunu da söylemez; bu yüzden sayılar metin kalır, `decimal: ','` verirseniz sayıya döner. Başında sıfır olan kodlar her durumda metin kalır.
 
 ## License
 
