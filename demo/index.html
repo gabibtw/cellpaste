@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cellpaste: copy and paste between web pages and spreadsheets</title>
+<meta name="description" content="Paste cells from Excel, Google Sheets or LibreOffice into a web page, and copy tables back, without breaking them.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='8' width='24' height='16' fill='%23fff' stroke='%230a7d46' stroke-width='3' stroke-dasharray='5 3'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #fff; --head: #edf1ee; --line: #cfd8d2; --ink: #15211b; --soft: #55645c; --green: #0a7d46; --tint: #e6f4ec; --alert: #b93815; --on-green: #fff;
+    --cells: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #121815; --head: #1d2621; --line: #35423b; --ink: #e6eee9; --soft: #9db0a5; --green: #4cc98a; --tint: #17301f; --alert: #ff9a76; --on-green: #0c1410; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  html[data-lang=en] span[lang=tr], html[data-lang=tr] span[lang=en] { display: none; }
+  main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1.25rem 5rem; }
+  header { display: flex; align-items: center; gap: 1.25rem; margin-bottom: 3.5rem; }
+  header b { font: 600 1rem var(--cells); margin-right: auto; }
+  a { color: var(--green); text-underline-offset: .2em; }
+  h1 { font-size: clamp(2rem, 5.5vw, 3.4rem); line-height: 1.05; letter-spacing: -.03em; font-weight: 650; max-width: 18ch; margin: 0 0 1rem; text-wrap: balance; }
+  h2 { font-size: 1.5rem; line-height: 1.2; letter-spacing: -.015em; font-weight: 650; margin: 0 0 .5rem; }
+  p { margin: 0 0 1rem; max-width: 62ch; }
+  .lead, .note { color: var(--soft); }
+  section { margin-top: 5rem; }
+  button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .5rem 1.1rem; border-radius: 3px; border: 1px solid var(--green); background: var(--green); color: var(--on-green); cursor: pointer; }
+  button.plain { background: none; color: var(--green); }
+  header button { border-color: var(--line); min-height: 2.25rem; padding: .2rem .7rem; }
+  :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0 .75rem; }
+  .status { min-height: 1.55em; }
+
+  /* The moving dashes spreadsheets draw around copied cells. */
+  .zone {
+    display: block; width: 100%; height: 11rem; margin-top: 2rem; padding: 4.3rem 1rem 1rem; text-align: center; resize: none; border: 0; border-radius: 0; color: var(--ink); font: inherit; font-size: 1.25rem; font-weight: 600;
+    background:
+      linear-gradient(90deg, var(--green) 60%, #0000 0) 0 0 / 15px 3px repeat-x, linear-gradient(90deg, var(--green) 60%, #0000 0) 0 100% / 15px 3px repeat-x,
+      linear-gradient(var(--green) 60%, #0000 0) 0 0 / 3px 15px repeat-y, linear-gradient(var(--green) 60%, #0000 0) 100% 0 / 3px 15px repeat-y, var(--tint);
+    animation: march .7s linear infinite; caret-color: transparent;
+  }
+  .zone::placeholder { color: var(--ink); opacity: 1; }
+  @keyframes march { to { background-position: 15px 0, -15px 100%, 0 -15px, 100% 15px, 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .zone { animation: none; } }
+
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; font: .9rem/1.45 var(--cells); font-variant-numeric: tabular-nums; }
+  th, td { border: 1px solid var(--line); padding: .4rem .65rem; text-align: left; vertical-align: top; }
+  th { background: var(--head); color: var(--soft); font-weight: 500; text-align: center; }
+  td { white-space: pre-wrap; min-width: 4.5rem; max-width: 24rem; overflow-wrap: anywhere; }
+  td.number { text-align: right; }
+  td.boolean { text-align: center; }
+  #sample td:first-child { color: var(--soft); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #fields td { padding: .25rem; }
+  #fields input:not([type=checkbox]), #fields select { width: 9rem; min-height: 2.5rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; padding: .3rem .5rem; }
+  #fields td:last-child { text-align: center; vertical-align: middle; }
+  #fields input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--green); }
+  .alert { color: var(--alert); }
+  pre { background: var(--head); padding: 1rem 1.1rem; overflow-x: auto; font: .875rem/1.65 var(--cells); margin: 1rem 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <header><b>cellpaste</b><a href="https://github.com/gabibtw/cellpaste">GitHub</a><button class="plain" id="language" type="button"></button></header>
+
+  <h1><span lang="en">Copy cells. Paste them here. Nothing breaks.</span><span lang="tr">Hücreleri kopyalayın, buraya yapıştırın. Bozulmasın.</span></h1>
+  <p class="lead"><span lang="en">A small JavaScript library that moves cells between web pages and Excel, Google Sheets or LibreOffice. Everything happens in your browser; nothing is uploaded.</span><span lang="tr">Web sayfaları ile Excel, Google Sheets ve LibreOffice arasında hücre taşıyan küçük bir JavaScript kütüphanesi. Her şey tarayıcınızda olur, hiçbir şey gönderilmez.</span></p>
+
+  <textarea class="zone" id="zone" spellcheck="false" autocomplete="off"></textarea>
+  <div class="actions"><button class="plain" id="example" type="button"><span lang="en">No spreadsheet open? Show an example</span><span lang="tr">Açık tablonuz yok mu? Örnek göster</span></button></div>
+  <p class="status" id="about" role="status"></p>
+  <div class="scroll" id="result"></div>
+
+  <section>
+    <h2><span lang="en">From the page to a spreadsheet</span><span lang="tr">Sayfadan tabloya</span></h2>
+    <p class="note"><span lang="en">These are the values spreadsheets like to change. Copy the table, paste it into a sheet and compare.</span><span lang="tr">Tablo programlarının değiştirmeyi sevdiği değerler bunlar. Tabloyu kopyalayın, bir sayfaya yapıştırın ve karşılaştırın.</span></p>
+    <div class="scroll"><table id="sample"></table></div>
+    <div class="actions">
+      <button id="copy" type="button"><span lang="en">Copy with cellpaste</span><span lang="tr">cellpaste ile kopyala</span></button>
+      <button class="plain" id="ordinary" type="button"><span lang="en">Copy as plain text, to see the difference</span><span lang="tr">Farkı görmek için düz metin kopyala</span></button>
+    </div>
+    <p class="status" id="copied" role="status"></p>
+  </section>
+
+  <section>
+    <h2><span lang="en">From a spreadsheet into a form</span><span lang="tr">Tablodan forma</span></h2>
+    <p class="note"><span lang="en">Copy the sample rows, click the first field and paste. Every cell finds its own field, and you are told about the ones that do not fit.</span><span lang="tr">Örnek satırları kopyalayın, ilk kutuya tıklayıp yapıştırın. Her hücre kendi kutusunu bulur, sığmayanlar size söylenir.</span></p>
+    <div class="actions"><button id="rows" type="button"><span lang="en">Copy sample rows</span><span lang="tr">Örnek satırları kopyala</span></button></div>
+    <div class="scroll"><table id="fields">
+      <thead><tr><th><span lang="en">Code</span><span lang="tr">Kod</span></th><th><span lang="en">Amount</span><span lang="tr">Miktar</span></th><th><span lang="en">Unit</span><span lang="tr">Birim</span></th><th><span lang="en">Paid</span><span lang="tr">Ödendi</span></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="status" id="filled" role="status" style="margin-top:.75rem"></p>
+  </section>
+
+  <section>
+    <h2><span lang="en">In your project</span><span lang="tr">Kendi projenizde</span></h2>
+    <pre><code>npm install cellpaste</code></pre>
+    <pre><code>import { readCells, pasteIntoFields, copyCells } from 'cellpaste';
+
+addEventListener('paste', (event) =&gt; console.log(readCells(event).rows));
+
+pasteIntoFields(document.querySelector('form'));
+
+button.onclick = () =&gt; copyCells([['01234', 1234.5, new Date()]]);</code></pre>
+  </section>
+</main>
+
+<template id="row"><tr><td><input type="text"></td><td><input type="number" step="any"></td><td><select><option value=""></option><option value="kg">kg</option><option value="pcs">pcs</option></select></td><td><input type="checkbox"></td></tr></template>
+
+<script type="module">
+  import { copyCells, pasteIntoFields, readCells } from '../dist/index.js';
+
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const t = (en, tr) => (root.dataset.lang === 'tr' ? tr : en);
+
+  // Language
+  let refresh = () => {};
+  const setLanguage = (language) => {
+    root.dataset.lang = root.lang = language;
+    $('language').textContent = t('Türkçe', 'English');
+    $('language').lang = t('tr', 'en');
+    $('zone').placeholder = t('Click here and press Ctrl+V', 'Buraya tıklayıp Ctrl+V’ye basın');
+    $('zone').setAttribute('aria-label', t('Paste cells here', 'Hücreleri buraya yapıştırın'));
+    for (const id of ['copied', 'filled']) $(id).textContent = '';
+    refresh();
+    drawSample();
+  };
+  $('language').onclick = () => setLanguage(t('tr', 'en'));
+
+  // 1. Read a paste
+  const NAMES = { excel: 'Excel', 'google-sheets': 'Google Sheets', libreoffice: 'LibreOffice' };
+  const show = (sheet) => {
+    refresh = () => {
+      const { rows, merges, source, decimal } = sheet;
+      const name = NAMES[source] ?? (source === 'html' ? t('Web table', 'Web tablosu') : t('Plain text', 'Düz metin'));
+      const parts = [name, t(`${rows.length} × ${rows[0].length} cells`, `${rows.length} × ${rows[0].length} hücre`)];
+      if (decimal) parts.push(t(`decimal ${decimal === ',' ? 'comma' : 'point'}`, `ondalık ${decimal === ',' ? 'virgül' : 'nokta'}`));
+      if (merges.length) parts.push(t(`${merges.length} merged`, `${merges.length} birleştirilmiş alan`));
+      if (rows.length > 100) parts.push(t('first 100 rows shown', 'ilk 100 satır gösteriliyor'));
+      $('about').textContent = parts.join(' · ');
+    };
+    refresh();
+    const table = document.createElement('table');
+    const columns = sheet.rows[0].slice(0, 50);
+    const head = table.createTHead().insertRow();
+    head.append(heading(''), ...columns.map((_, i) => heading(columnName(i))));
+    const body = table.createTBody();
+    sheet.rows.slice(0, 100).forEach((cells, r) => {
+      const tr = body.insertRow();
+      tr.append(heading(r + 1));
+      cells.slice(0, 50).forEach((text, c) => {
+        if (sheet.merges.some((m) => r >= m.row && r < m.row + m.rowSpan && c >= m.column && c < m.column + m.columnSpan && (r > m.row || c > m.column))) return;
+        const td = tr.insertCell();
+        td.textContent = text;
+        td.className = typeof sheet.values[r][c];
+        const merge = sheet.merges.find((m) => m.row === r && m.column === c);
+        if (merge) Object.assign(td, { rowSpan: merge.rowSpan, colSpan: merge.columnSpan });
+      });
+    });
+    $('result').replaceChildren(table);
+  };
+  const heading = (text) => Object.assign(document.createElement('th'), { textContent: text });
+  const columnName = (i) => (i >= 26 ? columnName(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
+
+  addEventListener('paste', (event) => {
+    if (event.target.closest?.('#fields')) return;
+    event.preventDefault();
+    show(readCells(event));
+  });
+  $('zone').oninput = () => ($('zone').value = '');
+  $('example').onclick = () =>
+    show(
+      readCells({
+        html: `<html><head><meta name=ProgId content=Excel.Sheet><meta name=Generator content="Microsoft Excel 15"><style>table{mso-displayed-decimal-separator:"\\,";mso-displayed-thousand-separator:"\\.";}
+          .xl65{mso-number-format:"\\@";}.xl66{mso-number-format:"Short Date";}</style></head><body><table>
+          <tr><td colspan=2>Ada &amp; Söhne</td><td rowspan=2>Tokyo<br>東京</td></tr>
+          <tr><td class=xl65>00417</td><td align=right>1.234,50</td></tr>
+          <tr><td class=xl65>00418</td><td align=right>-7,25</td><td class=xl66 align=right>15.01.2027</td></tr></table></body></html>`,
+      }),
+    );
+
+  // 2. Copy to a spreadsheet
+  const sample = () => [
+    [t('Leading zeros', 'Baştaki sıfırlar'), '01234'],
+    [t('Long number', 'Uzun numara'), '9007199254740993'],
+    [t('Looks like a date', 'Tarihe benzeyen'), '3-4'],
+    [t('Looks like a formula', 'Formüle benzeyen'), '=1+1'],
+    [t('Two lines', 'İki satır'), t('first\nsecond', 'birinci\nikinci')],
+    [t('Spaces', 'Boşluklar'), 'a   b'],
+    [t('Real number', 'Gerçek sayı'), 1234.5],
+    [t('Real number, 12 digits', 'Gerçek sayı, 12 basamak'), 123456789012],
+    [t('Real date', 'Gerçek tarih'), new Date(2027, 0, 15)],
+    [t('True or false', 'Doğru ya da yanlış'), true],
+  ];
+  const shown = (value) => (value instanceof Date ? value.toLocaleDateString(root.lang) : typeof value === 'number' ? value.toLocaleString(root.lang, { useGrouping: false }) : String(value));
+  function drawSample() {
+    $('sample').replaceChildren(
+      ...sample().map(([label, value]) => {
+        const tr = document.createElement('tr');
+        tr.insertCell().textContent = label;
+        const td = tr.insertCell();
+        td.textContent = shown(value);
+        td.className = value instanceof Date ? 'number' : typeof value;
+        return tr;
+      }),
+    );
+  }
+  const report = (id, work, message) =>
+    work.then(
+      () => ($(id).textContent = message),
+      () => ($(id).textContent = t('The browser did not allow copying.', 'Tarayıcı kopyalamaya izin vermedi.')),
+    );
+  $('copy').onclick = () => report('copied', copyCells(sample()), t('Copied. Paste it into a sheet: it should look like the table above.', 'Kopyalandı. Bir tabloya yapıştırın: yukarıdakiyle aynı görünmeli.'));
+  $('ordinary').onclick = () =>
+    report('copied', navigator.clipboard.writeText(sample().map((row) => row.map(shown).join('\t')).join('\n')), t('Copied as plain text. See what the sheet makes of it.', 'Düz metin olarak kopyalandı. Tablonun ne yaptığına bakın.'));
+
+  // 3. Paste into a form
+  const body = $('fields').tBodies[0];
+  const addRow = () => {
+    const row = $('row').content.cloneNode(true);
+    row.querySelectorAll('input, select').forEach((field, i) => field.setAttribute('aria-label', [t('Code', 'Kod'), t('Amount', 'Miktar'), t('Unit', 'Birim'), t('Paid', 'Ödendi')][i]));
+    body.append(row);
+  };
+  $('rows').onclick = () =>
+    report('filled', copyCells([['00417', 1234.5, 'kg', true], ['00418', 12, 'pcs', false], ['00419', 7.25, 'box', true]]), t('Copied. Now click the first field and press Ctrl+V.', 'Kopyalandı. Şimdi ilk kutuya tıklayıp Ctrl+V’ye basın.'));
+  pasteIntoFields($('fields'), {
+    addRow: () => body.rows.length < 50 && addRow(),
+    onFill({ filled, skipped }) {
+      const misfits = skipped.map(({ text }) => `“${text}”`).join(', ');
+      $('filled').textContent = t(`${filled} cells filled in.`, `${filled} hücre dolduruldu.`);
+      if (skipped.length) $('filled').append(Object.assign(document.createElement('span'), { className: 'alert', textContent: t(` Did not fit: ${misfits}`, ` Sığmayan: ${misfits}`) }));
+    },
+  });
+
+  setLanguage(navigator.language.startsWith('tr') ? 'tr' : 'en');
+  addRow();
+  addRow();
+</script>
+</body>
+</html>

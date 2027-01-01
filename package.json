@@ -1,0 +1,57 @@
+{
+  "name": "cellpaste",
+  "version": "0.1.0",
+  "description": "Copy and paste cells between web pages and Excel, Google Sheets or LibreOffice without breaking them: leading zeros, long numbers, decimals, line breaks and merged cells stay intact.",
+  "type": "module",
+  "license": "MIT",
+  "author": "gabibtw",
+  "homepage": "https://gabibtw.github.io/cellpaste/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gabibtw/cellpaste.git"
+  },
+  "bugs": "https://github.com/gabibtw/cellpaste/issues",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc",
+    "test": "npm run build && node --test \"test/*.test.js\"",
+    "demo": "npm run build && node scripts/serve.mjs",
+    "site": "npm run build && node scripts/site.mjs",
+    "prepare": "npm run build"
+  },
+  "keywords": [
+    "excel",
+    "google sheets",
+    "libreoffice",
+    "spreadsheet",
+    "clipboard",
+    "paste",
+    "copy",
+    "paste from excel",
+    "copy to excel",
+    "paste table",
+    "copy table",
+    "leading zeros",
+    "merged cells",
+    "tsv",
+    "html table",
+    "form",
+    "bulk input",
+    "data entry"
+  ],
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2"
+  }
+}
