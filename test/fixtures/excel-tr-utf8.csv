@@ -1,0 +1,7 @@
+﻿Kod;Ad;Fiyat;Tarih;Not;Evet;
+00417;Şığİüöç;1234,5000;00/mm/2027;"iki
+satir";DOĞRU;
+8,69E+12;"a;b ""c"", d";-7,25;;"""tirnak""";YANLIŞ;
+;;;;;;
+; bosluklu ;#SAYI/0!;;"sekme	li";;
+"3"" vida";€ 日本;;;;;

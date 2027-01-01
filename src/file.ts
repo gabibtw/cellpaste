@@ -1,4 +1,6 @@
+import { EncodingError, readCsv } from './csv.ts';
 import { type Format, formatFor, type Locale, localeOf, plainNumber } from './format.ts';
+import { type Decimal, parseNumber } from './number.ts';
 import type { Merge, Sheet, Value } from './read.ts';
 import { scanXml } from './xml.ts';
 import { openZip, type ReadPart, TooLargeError } from './zip.ts';
@@ -9,10 +11,11 @@ export type { Merge, Sheet, Value };
 export type FileSource = Blob | ArrayBuffer | Uint8Array<ArrayBuffer>;
 
 export interface FileOptions {
-  /** Name of the sheet, or its position counted from 0. Default: the first visible one. */
+  /** Name of the sheet, or its position counted from 0. Default: the first visible one. A CSV file has only one. */
   sheet?: string | number;
   /**
    * Excel displays numbers and dates the way the computer is set up, and the file does not say how that was.
+   * For CSV files that are not UTF-8 it decides which letters they can contain.
    * Default: the language of the browser. Example: `de-DE`.
    */
   locale?: string;
@@ -22,10 +25,17 @@ export interface FileOptions {
   fillMerged?: boolean;
   /** Refuse sheets with more cells, empty ones included. Default: 5 million. */
   maxCells?: number;
+  /** CSV: the character between two cells. Found out from the file if you leave it out. */
+  separator?: string;
+  /** CSV: the encoding, such as `windows-1254`. Found out from the file and `locale` if you leave it out. */
+  encoding?: string;
+  /** CSV: the decimal separator. Without it `values` has the numbers as text, because the file does not say how to read them. */
+  decimal?: Decimal;
 }
 
 export interface FileSheet extends Sheet {
-  source: 'xlsx';
+  source: 'xlsx' | 'csv';
+  /** For CSV the name of the file, like in Excel. */
   name: string;
   /** The names of all visible sheets in the file. */
   sheets: string[];
@@ -36,17 +46,21 @@ export interface FileSheet extends Sheet {
   hidden: { rows: number; columns: number };
   /** Cells with a number format that is not supported. They hold the plain number. */
   unformatted: { row: number; column: number; format: string }[];
+  /** CSV: what was used to read the file. If people see wrong letters or columns, let them choose and read it again. */
+  separator?: string;
+  encoding?: string;
 }
 
 /**
- * - `not-xlsx`: some other kind of file
+ * - `not-xlsx`: neither an .xlsx nor a CSV file
  * - `xls`: the format of Excel 2003 and older
  * - `password`: the file is protected with a password
  * - `no-sheet`: there is no sheet with this name or position
  * - `too-large`: more cells than `maxCells`, or too much data to unpack
  * - `damaged`: an .xlsx file that cannot be read
+ * - `encoding`: a CSV file with letters that cannot be read. Saving it as "CSV UTF-8" helps.
  */
-export type FileErrorCode = 'not-xlsx' | 'xls' | 'password' | 'no-sheet' | 'too-large' | 'damaged';
+export type FileErrorCode = 'not-xlsx' | 'xls' | 'password' | 'no-sheet' | 'too-large' | 'damaged' | 'encoding';
 
 export class FileError extends Error {
   code: FileErrorCode;
@@ -57,14 +71,17 @@ export class FileError extends Error {
   }
 }
 
-/** Reads one sheet of an .xlsx file. The result looks like that of `readCells`. */
+/** Reads a CSV file or one sheet of an .xlsx file. The result looks like that of `readCells`. */
 export async function readFile(file: FileSource, options: FileOptions = {}): Promise<FileSheet> {
   const bytes = await bytesOf(file);
   const locale = localeOf(options.locale);
+  const decoder = options.encoding === undefined ? undefined : new TextDecoder(options.encoding);
+  if (options.separator !== undefined && !/^[^"\r\n]$/.test(options.separator)) throw new RangeError('The separator has to be one character.');
   try {
-    return await readBook(bytes, locale, options);
+    return (await readBook(bytes, locale, options)) ?? readText(bytes, 'name' in file ? String(file.name) : '', locale, decoder, options);
   } catch (error) {
     if (error instanceof FileError) throw error;
+    if (error instanceof EncodingError) throw new FileError('encoding', error.message, { cause: error });
     if (error instanceof TooLargeError) throw new FileError('too-large', 'The file is too large.', { cause: error });
     throw new FileError('damaged', 'The file is damaged.', { cause: error });
   }
@@ -75,7 +92,45 @@ async function bytesOf(file: FileSource): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array('arrayBuffer' in file ? await file.arrayBuffer() : file);
 }
 
-async function readBook(bytes: Uint8Array<ArrayBuffer>, locale: Locale, options: FileOptions): Promise<FileSheet> {
+function readText(bytes: Uint8Array<ArrayBuffer>, file: string, locale: Locale, decoder: TextDecoder | undefined, options: FileOptions): FileSheet {
+  const { decimal, maxCells = MAX_CELLS } = options;
+  const csv = bytes.length > 0 && readCsv(bytes, locale, { separator: options.separator, decoder });
+  if (!csv) throw new FileError('not-xlsx', 'This is neither an .xlsx nor a CSV file.');
+  // Excel writes empty cells around the others if they have a colour or a border.
+  let height = 0;
+  let width = 0;
+  csv.rows.forEach((row, y) =>
+    row.forEach((cell, x) => {
+      if (!cell) return;
+      height = y + 1;
+      width = Math.max(width, x + 1);
+    }),
+  );
+  if (height * width > maxCells) throw tooManyCells(maxCells);
+  const rows = csv.rows.slice(0, height).map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ''));
+  const name = file.replace(/\.[^.]*$/, '');
+  return {
+    rows,
+    values: rows.map((row) => row.map((cell) => (decimal && parseNumber(cell, decimal)) ?? cell)),
+    merges: [],
+    source: 'csv',
+    ...(decimal && { decimal }),
+    name,
+    sheets: [name],
+    rowNumbers: rows.map((_, row) => row + 1),
+    columnNames: Array.from({ length: width }, (_, column) => columnName(column)),
+    hidden: { rows: 0, columns: 0 },
+    unformatted: [],
+    ...(csv.separator && { separator: csv.separator }),
+    encoding: csv.encoding,
+  };
+}
+
+const MAX_CELLS = 5_000_000;
+const tooManyCells = (limit: number): FileError => new FileError('too-large', `The sheet has more than ${limit} cells.`);
+
+/** Returns undefined if the file is no zip file, so it cannot be an .xlsx file. */
+async function readBook(bytes: Uint8Array<ArrayBuffer>, locale: Locale, options: FileOptions): Promise<FileSheet | undefined> {
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
     // Excel puts protected .xlsx files into the same container that .xls files use.
     const isProtected = new TextDecoder('latin1').decode(bytes).includes([...'EncryptedPackage'].join('\0'));
@@ -83,11 +138,12 @@ async function readBook(bytes: Uint8Array<ArrayBuffer>, locale: Locale, options:
     throw new FileError('xls', 'This is an old .xls file. Save it as .xlsx first.');
   }
   const read = openZip(bytes);
-  const main = read && [...(await relationsOf(read, '')).values()].find(({ type }) => type === 'officeDocument')?.path;
-  const workbook = main?.endsWith('.xml') && (await read!(main));
+  if (!read) return undefined;
+  const main = [...(await relationsOf(read, '')).values()].find(({ type }) => type === 'officeDocument')?.path;
+  const workbook = main?.endsWith('.xml') && (await read(main));
   if (!workbook || !/<(\w+:)?workbook[\s>]/.test(workbook)) throw new FileError('not-xlsx', 'This is not an .xlsx file.');
 
-  const relations = await relationsOf(read!, main!);
+  const relations = await relationsOf(read, main!);
   const sheets: { name: string; path: string; visible: boolean }[] = [];
   let startsIn1904 = false;
   scanXml(workbook, {
@@ -104,8 +160,8 @@ async function readBook(bytes: Uint8Array<ArrayBuffer>, locale: Locale, options:
   const sheet = typeof wanted === 'number' ? visible[wanted] : sheets.find(({ name }) => name === wanted);
   if (!sheet) throw new FileError('no-sheet', `There is no sheet ${JSON.stringify(wanted)}.`);
 
-  const part = (type: string) => read!([...relations.values()].find((relation) => relation.type === type)?.path ?? '');
-  const [xml, strings, styles] = await Promise.all([read!(sheet.path), part('sharedStrings'), part('styles')]);
+  const part = (type: string) => read([...relations.values()].find((relation) => relation.type === type)?.path ?? '');
+  const [xml, strings, styles] = await Promise.all([read(sheet.path), part('sharedStrings'), part('styles')]);
   if (xml === undefined) throw new Error(`${sheet.path} is missing`);
   const content = readSheet(xml, readStrings(strings ?? ''), readStyles(styles ?? '', locale, startsIn1904), locale, startsIn1904, options);
   return { ...content, source: 'xlsx', decimal: locale.decimal, name: sheet.name, sheets: visible.map(({ name }) => name) };
@@ -215,7 +271,7 @@ function readSheet(
   formats: Format[],
   locale: Locale,
   startsIn1904: boolean,
-  { includeHidden, fillMerged, maxCells = 5_000_000 }: FileOptions,
+  { includeHidden, fillMerged, maxCells = MAX_CELLS }: FileOptions,
 ): Omit<FileSheet, 'source' | 'name' | 'sheets'> {
   const general = formatFor(0, locale, false);
   const cells: Cell[] = [];
@@ -241,7 +297,7 @@ function readSheet(
     height = Math.max(height, row + 1);
     width = Math.max(width, column + 1);
     // One cell in the far corner is enough to fill the memory, and it fits into a tiny file.
-    if (height * width > maxCells) throw new FileError('too-large', `The sheet has more than ${maxCells} cells.`);
+    if (height * width > maxCells) throw tooManyCells(maxCells);
   };
 
   scanXml(xml, {

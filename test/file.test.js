@@ -202,7 +202,9 @@ test('other files are refused with a reason', async () => {
   const container = (name) => new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, ...Buffer.from(name, 'utf16le')]);
   await assert.rejects(readFile(container('Workbook')), failsWith('xls'));
   await assert.rejects(readFile(container('EncryptedPackage')), failsWith('password'));
-  await assert.rejects(readFile(new TextEncoder().encode('a,b\n1,2')), failsWith('not-xlsx'));
+  for (const other of ['<html><body>a;b</body></html>', '<table border=1><tr><td>1</td></tr></table>', '<?xml version="1.0"?><Workbook/>', '%PDF-1.7\n1;2', '{\\rtf1 a;b}', 'GIF89a\u0001\0;']) {
+    await assert.rejects(readFile(new TextEncoder().encode(other)), failsWith('not-xlsx'), other);
+  }
   await assert.rejects(readFile(new Uint8Array()), failsWith('not-xlsx'));
   await assert.rejects(readFile(zip({ 'word/document.xml': '<a/>' })), failsWith('not-xlsx'));
   await assert.rejects(readFile(book('', { parts: { 'xl/workbook.xml': '<html></html>' } })), failsWith('not-xlsx'));

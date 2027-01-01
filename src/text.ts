@@ -1,22 +1,30 @@
-/** Splits tab separated clipboard text into rows, following the quoting rules of spreadsheets. */
-export function parseText(text: string): string[][] {
+/** Splits text into rows, following the quoting rules of spreadsheets. Text from the clipboard is separated by tabs. */
+export function parseText(text: string, separator = '\t'): string[][] {
   const rows: string[][] = [[]];
+  const ends = `${separator}\r\n`;
+  const code = separator.charCodeAt(0);
   let at = 0;
   for (;;) {
-    const quoted = text[at] === '"' ? readQuoted(text, at) : undefined;
+    // Some programs write `"a", "b"`. On the clipboard a space is part of the cell.
+    let start = at;
+    if (separator !== '\t') while (text[start] === ' ') start++;
+    const quoted = text[start] === '"' ? readQuoted(text, start, ends) : undefined;
     let cell: string;
     if (quoted) {
       cell = quoted.cell;
       at = quoted.end;
     } else {
-      const start = at;
-      while (at < text.length && !'\t\r\n'.includes(text[at]!)) at++;
+      start = at;
+      for (; at < text.length; at++) {
+        const next = text.charCodeAt(at);
+        if (next === code || next === 10 || next === 13) break;
+      }
       cell = text.slice(start, at);
     }
     rows[rows.length - 1]!.push(cell);
 
     if (at >= text.length) break;
-    if (text[at] === '\t') {
+    if (text[at] === separator) {
       at++;
       continue;
     }
@@ -28,7 +36,7 @@ export function parseText(text: string): string[][] {
 }
 
 /** A cell counts as quoted only if its closing quote is followed by a separator; `"A" grade` is plain text. */
-function readQuoted(text: string, start: number): { cell: string; end: number } | undefined {
+function readQuoted(text: string, start: number, ends: string): { cell: string; end: number } | undefined {
   let at = start + 1;
   for (;;) {
     at = text.indexOf('"', at);
@@ -37,7 +45,7 @@ function readQuoted(text: string, start: number): { cell: string; end: number } 
     at += 2;
   }
   const end = at + 1;
-  if (end < text.length && !'\t\r\n'.includes(text[end]!)) return undefined;
+  if (end < text.length && !ends.includes(text[end]!)) return undefined;
   return { cell: text.slice(start + 1, at).replaceAll('""', '"').replace(/\r\n?/g, '\n'), end };
 }
 

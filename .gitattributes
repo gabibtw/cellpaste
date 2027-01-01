@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# The line ends and letters of these files are what the tests are about.
+test/fixtures/*.csv -text
+test/fixtures/*.txt -text

@@ -16,6 +16,7 @@ test('plain text: rows, columns, quotes and line breaks', () => {
   assert.deepEqual(rows('"A" grade\t"B"'), [['"A" grade', 'B']]);
   assert.deepEqual(rows('5" pipe\t6"'), [['5" pipe', '6"']]);
   assert.deepEqual(rows('"never closed\tx'), [['"never closed', 'x']]);
+  assert.deepEqual(rows(' "a"\tb'), [[' "a"', 'b']]);
   assert.deepEqual(rows('\t\n\t'), [['', ''], ['', '']]);
   assert.deepEqual(rows('a\n\nb'), [['a'], [''], ['b']]);
   assert.deepEqual(rows(''), [['']]);

@@ -18,7 +18,7 @@ export interface Sheet {
   /** Same shape as `rows`, with real numbers and booleans where the source marks them as such. */
   values: Value[][];
   merges: Merge[];
-  source: 'excel' | 'google-sheets' | 'libreoffice' | 'html' | 'text' | 'xlsx';
+  source: 'excel' | 'google-sheets' | 'libreoffice' | 'html' | 'text' | 'xlsx' | 'csv';
   /** The decimal separator used in `rows`, if it is known. */
   decimal?: Decimal;
 }

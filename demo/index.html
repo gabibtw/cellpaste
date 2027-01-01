@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cellpaste: copy and paste between web pages and spreadsheets</title>
-<meta name="description" content="Paste cells from Excel, Google Sheets or LibreOffice into a web page, open .xlsx files, and copy tables back, without breaking them.">
+<meta name="description" content="Paste cells from Excel, Google Sheets or LibreOffice into a web page, open .xlsx and CSV files, and copy tables back, without breaking them.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='8' width='24' height='16' fill='%23fff' stroke='%230a7d46' stroke-width='3' stroke-dasharray='5 3'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -69,13 +69,13 @@
   <header><b>cellpaste</b><a href="https://github.com/gabibtw/cellpaste">GitHub</a><button class="plain" id="language" type="button"></button></header>
 
   <h1><span lang="en">Copy cells. Paste them here. Nothing breaks.</span><span lang="tr">Hücreleri kopyalayın, buraya yapıştırın. Bozulmasın.</span></h1>
-  <p class="lead"><span lang="en">A small JavaScript library that moves cells between web pages and Excel, Google Sheets or LibreOffice, and reads Excel files. Everything happens in your browser; nothing is uploaded.</span><span lang="tr">Web sayfaları ile Excel, Google Sheets ve LibreOffice arasında hücre taşıyan, Excel dosyalarını okuyan küçük bir JavaScript kütüphanesi. Her şey tarayıcınızda olur, hiçbir şey gönderilmez.</span></p>
+  <p class="lead"><span lang="en">A small JavaScript library that moves cells between web pages and Excel, Google Sheets or LibreOffice, and reads Excel and CSV files. Everything happens in your browser; nothing is uploaded.</span><span lang="tr">Web sayfaları ile Excel, Google Sheets ve LibreOffice arasında hücre taşıyan, Excel ve CSV dosyalarını okuyan küçük bir JavaScript kütüphanesi. Her şey tarayıcınızda olur, hiçbir şey gönderilmez.</span></p>
 
   <textarea class="zone" id="zone" spellcheck="false" autocomplete="off"></textarea>
   <div class="actions">
-    <button class="plain" id="choose" type="button"><span lang="en">Or open an .xlsx file</span><span lang="tr">Ya da .xlsx dosyası açın</span></button>
+    <button class="plain" id="choose" type="button"><span lang="en">Or open an .xlsx or .csv file</span><span lang="tr">Ya da .xlsx veya .csv dosyası açın</span></button>
     <button class="plain" id="example" type="button"><span lang="en">No spreadsheet at hand? Show an example</span><span lang="tr">Elinizde tablo yok mu? Örnek göster</span></button>
-    <input type="file" id="file" accept=".xlsx,.xlsm" hidden>
+    <input type="file" id="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden>
   </div>
   <p class="status" id="about" role="status"></p>
   <p id="pick" hidden><label><span lang="en">Sheet</span><span lang="tr">Sayfa</span> <select id="sheet"></select></label></p>
@@ -145,15 +145,18 @@ fileInput.onchange = async () =&gt; console.log((await readFile(fileInput.files[
 
   // 1. Read a paste
   const NAMES = { excel: 'Excel', 'google-sheets': 'Google Sheets', libreoffice: 'LibreOffice' };
+  const SEPARATORS = { ';': ['semicolon', 'noktalı virgül'], ',': ['comma', 'virgül'], '\t': ['tab', 'sekme'] };
   const show = (sheet) => {
     const width = sheet.rows[0]?.length ?? 0;
     $('pick').hidden = !(sheet.sheets?.length > 1);
     if (sheet.sheets) $('sheet').replaceChildren(...sheet.sheets.map((name) => new Option(name, name, false, name === sheet.name)));
     refresh = () => {
-      const { rows, merges, source, decimal, hidden, unformatted } = sheet;
-      const name = NAMES[source] ?? (source === 'xlsx' ? t('Excel file', 'Excel dosyası') : source === 'html' ? t('Web table', 'Web tablosu') : t('Plain text', 'Düz metin'));
+      const { rows, merges, source, decimal, hidden, unformatted, separator, encoding } = sheet;
+      const name = NAMES[source] ?? (source === 'xlsx' ? t('Excel file', 'Excel dosyası') : source === 'csv' ? t('CSV file', 'CSV dosyası') : source === 'html' ? t('Web table', 'Web tablosu') : t('Plain text', 'Düz metin'));
       const parts = [name, t(`${rows.length} × ${width} cells`, `${rows.length} × ${width} hücre`)];
       if (decimal) parts.push(t(`decimal ${decimal === ',' ? 'comma' : 'point'}`, `ondalık ${decimal === ',' ? 'virgül' : 'nokta'}`));
+      if (separator) parts.push(t(`separator ${SEPARATORS[separator]?.[0] ?? separator}`, `ayırıcı ${SEPARATORS[separator]?.[1] ?? separator}`));
+      if (encoding) parts.push(encoding.toUpperCase());
       if (merges.length) parts.push(t(`${merges.length} merged`, `${merges.length} birleştirilmiş alan`));
       if (hidden?.rows) parts.push(t(`hidden rows left out: ${hidden.rows}`, `atlanan gizli satır: ${hidden.rows}`));
       if (hidden?.columns) parts.push(t(`hidden columns left out: ${hidden.columns}`, `atlanan gizli sütun: ${hidden.columns}`));
@@ -196,7 +199,8 @@ fileInput.onchange = async () =&gt; console.log((await readFile(fileInput.files[
     password: ['This file is protected with a password.', 'Bu dosya parolayla korunuyor.'],
     'too-large': ['This sheet is too large.', 'Bu sayfa çok büyük.'],
     damaged: ['This file is damaged.', 'Bu dosya bozuk.'],
-    'not-xlsx': ['This is not an .xlsx file.', 'Bu bir .xlsx dosyası değil.'],
+    'not-xlsx': ['This is neither an .xlsx nor a CSV file.', 'Bu bir .xlsx ya da CSV dosyası değil.'],
+    encoding: ['The letters in this file cannot be read. Save it as “CSV UTF-8”.', 'Bu dosyadaki harfler okunamıyor. “CSV UTF-8” olarak kaydedin.'],
   };
   let file;
   const open = async (sheet) => {
