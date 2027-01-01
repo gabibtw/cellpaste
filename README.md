@@ -1,11 +1,12 @@
 # cellpaste
 
-Copy and paste cells between web pages and Excel, Google Sheets or LibreOffice, without breaking them.
+Copy and paste cells between web pages and Excel, Google Sheets or LibreOffice, and read `.xlsx` files, without breaking them.
 
 **[Try the demo](https://gabibtw.github.io/cellpaste/)** · [Türkçe](#türkçe)
 
 - **Paste:** turn what people copied from a spreadsheet into rows and columns, or straight into your form fields.
 - **Copy:** put a table on the clipboard so that `01234` stays `01234`, long numbers keep their digits and `3-4` does not become a date.
+- **Open a file:** read an `.xlsx` file and get the same result as from a paste.
 - No dependencies, TypeScript types included, runs in the browser. Nothing leaves the page.
 
 ```sh
@@ -16,7 +17,7 @@ Or without a build step:
 
 ```html
 <script type="module">
-  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste@0.1/dist/index.js';
+  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste@0.2/dist/index.js';
 </script>
 ```
 
@@ -84,12 +85,48 @@ Strings are sent as text, numbers as numbers, dates as dates. So `'=1+1'` is not
 
 Call `copyCells` directly from a click or a key press; browsers refuse it elsewhere. Inside your own `copy` or `dragstart` handler use `writeCells(event, rows)`. `toClipboard(rows)` gives you the `{ html, text }` itself.
 
+## Read an Excel file
+
+```js
+import { readFile } from 'cellpaste/file';
+
+input.addEventListener('change', async () => {
+  const sheet = await readFile(input.files[0]);
+  sheet.rows;        // [['00417', '1.234,50', '15.01.2027']]   as Excel shows them
+  sheet.values;      // [['00417', 1234.5, '2027-01-15']]       real numbers, dates always written the same way
+  sheet.name;        // 'Orders'
+  sheet.sheets;      // ['Orders', 'Prices']                    the visible sheets
+  sheet.rowNumbers;  // [1, 2, 5]                               to tell people which row is wrong
+  sheet.unformatted; // [{ row, column, format }]               cells whose number format is not supported
+});
+```
+
+`decimal` and `merges` are there too, so code that handles a paste can handle a file. This is a separate part: if you do not import `cellpaste/file`, it is not loaded.
+
+| Option | |
+| --- | --- |
+| `sheet` | Name or index. The first visible sheet by default. |
+| `locale` | Language for numbers and dates, such as `'de-DE'`. The language of the browser by default. |
+| `includeHidden` | Hidden and filtered rows and hidden columns are left out, as in a paste. `true` reads them. |
+| `fillMerged` | Repeats the content of merged cells. |
+| `maxCells` | A larger sheet is refused. 5 million by default. |
+
+- `417` shown as `00417` stays `'00417'`, in `values` too.
+- An error such as `#DIV/0!` stays visible. It does not turn into an empty cell.
+- A number format that is not supported, such as fractions, is never guessed: you get the plain number, and the cell is listed in `unformatted`.
+- Numbers without a format are given in full, where Excel shortens them to `1.23E+11`.
+- Formulas give the result that was saved in the file. Nothing is calculated, so they are empty if the program that wrote the file saved no results.
+
+If a file cannot be read, you get a `FileError` whose `code` is `xls` (old format), `password`, `not-xlsx`, `damaged`, `too-large` or `no-sheet`. Old `.xls` files, colours and images are not read, and files cannot be written.
+
+It needs no page, so it also runs in a Web Worker and in Node.js. Use a worker for large files. Browsers: Chrome and Edge 92, Firefox 113, Safari 16.4 or later.
+
 ## Good to know
 
 - Excel only puts on the clipboard what it displays. A cell that shows a rounded `3.14` arrives as 3.14, and `1.23E+11` stays text because most of its digits are missing. Give the cell a number format before copying. Google Sheets and LibreOffice pass on the full number.
 - Hidden and filtered rows are not on Excel's clipboard.
 - Dates arrive as the text that was shown, in the format of the sheet. A date field only accepts them as `2027-01-15`; anything else is reported as `invalid`.
-- Only text is read. Colours, formulas and images are not.
+- Only text is read from a paste. Colours, formulas and images are not.
 - Filling several fields cannot be undone with Ctrl+Z.
 - `parseNumber('1.234,50 ₺', ',')` is exported too. It returns `undefined` for anything that is not a number, such as `007` or `12:30`.
 - The tests need Node.js 22 or later: `npm test`. `npm run demo` starts the demo.
@@ -100,6 +137,7 @@ Web sayfaları ile Excel, Google Sheets ve LibreOffice arasında hücreleri bozm
 
 - **Yapıştırma:** tablodan kopyalananı satır ve sütunlara ayırır ya da doğrudan form kutularına dağıtır.
 - **Kopyalama:** tabloyu panoya öyle koyar ki `01234` sıfırını, uzun numaralar basamaklarını korur, `3-4` tarihe dönmez.
+- **Dosya açma:** `.xlsx` dosyasını okur, yapıştırmayla aynı sonucu verir.
 
 ```js
 import { copyCells, pasteIntoFields, readCells } from 'cellpaste';
@@ -121,6 +159,20 @@ dugme.addEventListener('click', () => copyCells([['01234', 1234.5, new Date()]])
 ```
 
 Ondalık işareti tahmin edilmez: Excel bunu panoya yazar, kütüphane oradan okur. Düz metinde bu bilgi olmadığı için sayılar metin kalır; `readCells(event, { decimal: ',' })` ile belirtebilirsiniz. Excel panoya yalnızca ekranda görüneni koyar. Basamakları eksik olan `1,23E+11` bu yüzden sayı sayılmaz, metin kalır; kopyalamadan önce hücreye sayı biçimi verin.
+
+### Excel dosyası okuma
+
+```js
+import { readFile } from 'cellpaste/file';
+
+const sheet = await readFile(input.files[0], { locale: 'tr-TR' });
+sheet.rows;        // [['00417', '1.234,50', '15.01.2027']]  Excel'de göründüğü gibi
+sheet.values;      // [['00417', 1234.5, '2027-01-15']]      gerçek sayılarla
+sheet.rowNumbers;  // [1, 2, 5]                              dosyadaki satır numaraları
+sheet.unformatted; // sayı biçimi tanınmayan hücreler
+```
+
+Gizli ve filtrelenmiş satırlar atlanır, `includeHidden: true` ile okunur. `#DIV/0!` gibi hatalar boş hücreye dönmez, görünür kalır. Tanınmayan sayı biçimi tahmin edilmez: düz sayı verilir ve hücre `unformatted` içinde bildirilir. Dosya okunamazsa `FileError` gelir; nedeni `code` alanındadır (`xls`, `password`, `not-xlsx`, `damaged`, `too-large`, `no-sheet`). Eski `.xls` dosyaları, renkler ve resimler okunmaz, dosya yazılmaz.
 
 ## License
 

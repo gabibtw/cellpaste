@@ -1,5 +1,6 @@
 import { type Decimal, isShownAs, parseNumber } from './number.ts';
 import { parseText } from './text.ts';
+import { BOOLEANS } from './words.ts';
 
 export type Value = string | number | boolean;
 
@@ -17,7 +18,7 @@ export interface Sheet {
   /** Same shape as `rows`, with real numbers and booleans where the source marks them as such. */
   values: Value[][];
   merges: Merge[];
-  source: 'excel' | 'google-sheets' | 'libreoffice' | 'html' | 'text';
+  source: 'excel' | 'google-sheets' | 'libreoffice' | 'html' | 'text' | 'xlsx';
   /** The decimal separator used in `rows`, if it is known. */
   decimal?: Decimal;
 }
@@ -171,9 +172,8 @@ function readValue(
   return number === undefined ? { text: shown, value: shown } : { text: shown.replace(/\s{2,}/g, '').trim(), value: number };
 }
 
-/** What Excel displays for booleans in its various languages. */
-const TRUE = new Set('TRUE DOĞRU WAHR VRAI VERDADERO VERO VERDADEIRO WAAR PRAWDA ИСТИНА SANT SAND SANN TOSI PRAVDA IGAZ'.split(' '));
-const FALSE = new Set('FALSE YANLIŞ FALSCH FAUX FALSO ONWAAR FAŁSZ ЛОЖЬ FALSKT FALSK USANN EPÄTOSI NEPRAVDA HAMIS'.split(' '));
+const TRUE = new Set(Object.values(BOOLEANS).map(([yes]) => yes));
+const FALSE = new Set(Object.values(BOOLEANS).map(([, no]) => no));
 
 /** The fixed words in a number format: "kg" in `0 "kg"`, "kr" in `#,##0 [$kr-41D]`. */
 function unitsIn(format: string): string[] {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cellpaste: copy and paste between web pages and spreadsheets</title>
-<meta name="description" content="Paste cells from Excel, Google Sheets or LibreOffice into a web page, and copy tables back, without breaking them.">
+<meta name="description" content="Paste cells from Excel, Google Sheets or LibreOffice into a web page, open .xlsx files, and copy tables back, without breaking them.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='8' width='24' height='16' fill='%23fff' stroke='%230a7d46' stroke-width='3' stroke-dasharray='5 3'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -55,7 +55,9 @@
   td.boolean { text-align: center; }
   #sample td:first-child { color: var(--soft); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
   #fields td { padding: .25rem; }
-  #fields input:not([type=checkbox]), #fields select { width: 9rem; min-height: 2.5rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; padding: .3rem .5rem; }
+  #sheet { max-width: 100%; margin-left: .5rem; }
+  #sheet, #fields input:not([type=checkbox]), #fields select { min-width: 9rem; min-height: 2.5rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; padding: .3rem .5rem; }
+  #fields input:not([type=checkbox]), #fields select { width: 9rem; }
   #fields td:last-child { text-align: center; vertical-align: middle; }
   #fields input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--green); }
   .alert { color: var(--alert); }
@@ -67,11 +69,16 @@
   <header><b>cellpaste</b><a href="https://github.com/gabibtw/cellpaste">GitHub</a><button class="plain" id="language" type="button"></button></header>
 
   <h1><span lang="en">Copy cells. Paste them here. Nothing breaks.</span><span lang="tr">Hücreleri kopyalayın, buraya yapıştırın. Bozulmasın.</span></h1>
-  <p class="lead"><span lang="en">A small JavaScript library that moves cells between web pages and Excel, Google Sheets or LibreOffice. Everything happens in your browser; nothing is uploaded.</span><span lang="tr">Web sayfaları ile Excel, Google Sheets ve LibreOffice arasında hücre taşıyan küçük bir JavaScript kütüphanesi. Her şey tarayıcınızda olur, hiçbir şey gönderilmez.</span></p>
+  <p class="lead"><span lang="en">A small JavaScript library that moves cells between web pages and Excel, Google Sheets or LibreOffice, and reads Excel files. Everything happens in your browser; nothing is uploaded.</span><span lang="tr">Web sayfaları ile Excel, Google Sheets ve LibreOffice arasında hücre taşıyan, Excel dosyalarını okuyan küçük bir JavaScript kütüphanesi. Her şey tarayıcınızda olur, hiçbir şey gönderilmez.</span></p>
 
   <textarea class="zone" id="zone" spellcheck="false" autocomplete="off"></textarea>
-  <div class="actions"><button class="plain" id="example" type="button"><span lang="en">No spreadsheet open? Show an example</span><span lang="tr">Açık tablonuz yok mu? Örnek göster</span></button></div>
+  <div class="actions">
+    <button class="plain" id="choose" type="button"><span lang="en">Or open an .xlsx file</span><span lang="tr">Ya da .xlsx dosyası açın</span></button>
+    <button class="plain" id="example" type="button"><span lang="en">No spreadsheet at hand? Show an example</span><span lang="tr">Elinizde tablo yok mu? Örnek göster</span></button>
+    <input type="file" id="file" accept=".xlsx,.xlsm" hidden>
+  </div>
   <p class="status" id="about" role="status"></p>
+  <p id="pick" hidden><label><span lang="en">Sheet</span><span lang="tr">Sayfa</span> <select id="sheet"></select></label></p>
   <div class="scroll" id="result"></div>
 
   <section>
@@ -106,6 +113,9 @@ addEventListener('paste', (event) =&gt; console.log(readCells(event).rows));
 pasteIntoFields(document.querySelector('form'));
 
 button.onclick = () =&gt; copyCells([['01234', 1234.5, new Date()]]);</code></pre>
+    <pre><code>import { readFile } from 'cellpaste/file';
+
+fileInput.onchange = async () =&gt; console.log((await readFile(fileInput.files[0])).rows);</code></pre>
   </section>
 </main>
 
@@ -113,6 +123,7 @@ button.onclick = () =&gt; copyCells([['01234', 1234.5, new Date()]]);</code></pr
 
 <script type="module">
   import { copyCells, pasteIntoFields, readCells } from '../dist/index.js';
+  import { readFile } from '../dist/file.js';
 
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
@@ -135,24 +146,30 @@ button.onclick = () =&gt; copyCells([['01234', 1234.5, new Date()]]);</code></pr
   // 1. Read a paste
   const NAMES = { excel: 'Excel', 'google-sheets': 'Google Sheets', libreoffice: 'LibreOffice' };
   const show = (sheet) => {
+    const width = sheet.rows[0]?.length ?? 0;
+    $('pick').hidden = !(sheet.sheets?.length > 1);
+    if (sheet.sheets) $('sheet').replaceChildren(...sheet.sheets.map((name) => new Option(name, name, false, name === sheet.name)));
     refresh = () => {
-      const { rows, merges, source, decimal } = sheet;
-      const name = NAMES[source] ?? (source === 'html' ? t('Web table', 'Web tablosu') : t('Plain text', 'Düz metin'));
-      const parts = [name, t(`${rows.length} × ${rows[0].length} cells`, `${rows.length} × ${rows[0].length} hücre`)];
+      const { rows, merges, source, decimal, hidden, unformatted } = sheet;
+      const name = NAMES[source] ?? (source === 'xlsx' ? t('Excel file', 'Excel dosyası') : source === 'html' ? t('Web table', 'Web tablosu') : t('Plain text', 'Düz metin'));
+      const parts = [name, t(`${rows.length} × ${width} cells`, `${rows.length} × ${width} hücre`)];
       if (decimal) parts.push(t(`decimal ${decimal === ',' ? 'comma' : 'point'}`, `ondalık ${decimal === ',' ? 'virgül' : 'nokta'}`));
       if (merges.length) parts.push(t(`${merges.length} merged`, `${merges.length} birleştirilmiş alan`));
+      if (hidden?.rows) parts.push(t(`hidden rows left out: ${hidden.rows}`, `atlanan gizli satır: ${hidden.rows}`));
+      if (hidden?.columns) parts.push(t(`hidden columns left out: ${hidden.columns}`, `atlanan gizli sütun: ${hidden.columns}`));
+      if (unformatted?.length) parts.push(t(`cells with an unknown number format: ${unformatted.length}`, `sayı biçimi tanınmayan hücre: ${unformatted.length}`));
       if (rows.length > 100) parts.push(t('first 100 rows shown', 'ilk 100 satır gösteriliyor'));
       $('about').textContent = parts.join(' · ');
     };
     refresh();
     const table = document.createElement('table');
-    const columns = sheet.rows[0].slice(0, 50);
+    const columns = (sheet.rows[0] ?? []).slice(0, 50);
     const head = table.createTHead().insertRow();
-    head.append(heading(''), ...columns.map((_, i) => heading(columnName(i))));
+    head.append(heading(''), ...columns.map((_, i) => heading(sheet.columnNames?.[i] ?? columnName(i))));
     const body = table.createTBody();
     sheet.rows.slice(0, 100).forEach((cells, r) => {
       const tr = body.insertRow();
-      tr.append(heading(r + 1));
+      tr.append(heading(sheet.rowNumbers?.[r] ?? r + 1));
       cells.slice(0, 50).forEach((text, c) => {
         if (sheet.merges.some((m) => r >= m.row && r < m.row + m.rowSpan && c >= m.column && c < m.column + m.columnSpan && (r > m.row || c > m.column))) return;
         const td = tr.insertCell();
@@ -173,6 +190,40 @@ button.onclick = () =&gt; copyCells([['01234', 1234.5, new Date()]]);</code></pr
     show(readCells(event));
   });
   $('zone').oninput = () => ($('zone').value = '');
+
+  const ERRORS = {
+    xls: ['This is an old .xls file. Save it as .xlsx first.', 'Bu eski bir .xls dosyası. Önce .xlsx olarak kaydedin.'],
+    password: ['This file is protected with a password.', 'Bu dosya parolayla korunuyor.'],
+    'too-large': ['This sheet is too large.', 'Bu sayfa çok büyük.'],
+    damaged: ['This file is damaged.', 'Bu dosya bozuk.'],
+    'not-xlsx': ['This is not an .xlsx file.', 'Bu bir .xlsx dosyası değil.'],
+  };
+  let file;
+  const open = async (sheet) => {
+    try {
+      show(await readFile(file, { sheet, locale: navigator.language }));
+    } catch (error) {
+      if (!ERRORS[error.code]) throw error;
+      $('result').replaceChildren();
+      $('pick').hidden = true;
+      refresh = () => ($('about').textContent = t(...ERRORS[error.code]));
+      refresh();
+    }
+  };
+  $('choose').onclick = () => $('file').click();
+  $('file').onchange = () => {
+    [file] = $('file').files;
+    $('file').value = '';
+    if (file) open();
+  };
+  $('sheet').onchange = () => open($('sheet').value);
+  addEventListener('dragover', (event) => event.dataTransfer.types.includes('Files') && event.preventDefault());
+  addEventListener('drop', (event) => {
+    if (!event.dataTransfer.files.length) return;
+    event.preventDefault();
+    [file] = event.dataTransfer.files;
+    open();
+  });
   $('example').onclick = () =>
     show(
       readCells({
