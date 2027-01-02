@@ -53,6 +53,20 @@ Why not split the text at tabs yourself? Because these go wrong:
 
 Plain text does not say which decimal separator it uses, so its numbers stay text until you say so: `readCells(event, { decimal: ',' })`.
 
+If you do not know it either, look at the other cells of the column. One `12,5` or `1.234,56` settles how to read all the `1.234`:
+
+```js
+import { findDecimal, parseNumber, readCells } from 'cellpaste';
+
+const sheet = readCells(event);
+const prices = sheet.rows.slice(1).map((row) => row[2]);
+const decimal = sheet.decimal ?? findDecimal(prices); // ',' or '.'
+if (decimal) prices.map((price) => parseNumber(price, decimal));
+else askWhichOne();
+```
+
+`findDecimal` returns `undefined` if no cell proves anything, or if the cells contradict each other. Only give it columns that hold numbers: `15.01` may be a day and `14.30` a time.
+
 `readCells` also takes a `DataTransfer` (for drag and drop) or `{ html, text }`. `readTable(element)` reads a `<table>` on your page.
 
 ## Paste into a form
@@ -129,7 +143,7 @@ input.addEventListener('change', async () => {
 
 - **Separator:** in Turkey, Germany and many other countries Excel writes semicolons instead of commas. Commas, semicolons, tabs and `|` are recognized, and so is a first line such as `sep=;`.
 - **Letters:** UTF-8 and UTF-16 are recognized. Excel's plain "CSV" is in an older encoding that the file does not name. It is chosen by `locale`: with `'tr-TR'` you get `Şığ`, not `Þýð`. This is the one thing that can come out wrong, for example with a Polish file in a German browser. Let people choose the `encoding` if that happens to you.
-- **Numbers:** a CSV file does not say whether `1.234` is a thousand or a little more than one, so numbers stay text in `values`. With `decimal: ','` or `'.'` they become numbers, except for codes such as `00417`.
+- **Numbers:** a CSV file does not say whether `1.234` is a thousand or a little more than one, so numbers stay text in `values`. With `decimal: ','` or `'.'` they become numbers, except for codes such as `00417`. [`findDecimal`](#read-a-paste) finds out which one it is if a cell proves it.
 - `="00417"`, a trick to make Excel keep the zeros, is read as `00417`.
 - A file whose letters cannot be read, such as one saved as "CSV (MS-DOS)", is refused with the code `encoding` in most cases. Saving it as "CSV UTF-8" helps.
 
@@ -176,7 +190,7 @@ pasteIntoFields(document.querySelector('form'), {
 dugme.addEventListener('click', () => copyCells([['01234', 1234.5, new Date()]]));
 ```
 
-Ondalık işareti tahmin edilmez: Excel bunu panoya yazar, kütüphane oradan okur. Düz metinde bu bilgi olmadığı için sayılar metin kalır; `readCells(event, { decimal: ',' })` ile belirtebilirsiniz. Excel panoya yalnızca ekranda görüneni koyar. Basamakları eksik olan `1,23E+11` bu yüzden sayı sayılmaz, metin kalır; kopyalamadan önce hücreye sayı biçimi verin.
+Ondalık işareti tahmin edilmez: Excel bunu panoya yazar, kütüphane oradan okur. Düz metinde bu bilgi olmadığı için sayılar metin kalır; `readCells(event, { decimal: ',' })` ile belirtebilirsiniz. Hangisi olduğunu siz de bilmiyorsanız `findDecimal(sutun)` aynı sütunda kanıt arar: tek bir `12,5` ya da `1.234,56` yeter. Kanıt yoksa ya da hücreler çelişiyorsa `undefined` döner, o zaman kullanıcıya sorun. Excel panoya yalnızca ekranda görüneni koyar. Basamakları eksik olan `1,23E+11` bu yüzden sayı sayılmaz, metin kalır; kopyalamadan önce hücreye sayı biçimi verin.
 
 ### Excel ve CSV dosyası okuma
 

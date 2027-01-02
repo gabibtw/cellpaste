@@ -1,5 +1,5 @@
 export { type FillOptions, type FillResult, pasteIntoFields, type SkippedCell } from './fields.ts';
-export { type Decimal, parseNumber } from './number.ts';
+export { type Decimal, findDecimal, parseNumber } from './number.ts';
 export {
   type ClipboardSource,
   type Merge,

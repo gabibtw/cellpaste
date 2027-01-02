@@ -59,3 +59,21 @@ export function isShownAs(raw: number, text: string): boolean {
     }),
   );
 }
+
+/**
+ * Looks for the decimal separator in a column of numbers. One "12,5" or "1.234,56" settles it, "1.234" alone does not.
+ * Returns undefined if no cell proves it, or if the cells contradict each other. Then ask the person.
+ */
+export function findDecimal(cells: Iterable<string>): Decimal | undefined {
+  let found: Decimal | undefined;
+  for (const cell of cells) {
+    const point = parseNumber(cell, '.');
+    const comma = parseNumber(cell, ',');
+    // Both can read "12" and "1.234", neither can read "Price" and "15.01.2027".
+    if ((point === undefined) === (comma === undefined)) continue;
+    const proof = point === undefined ? ',' : '.';
+    if (found && found !== proof) return undefined;
+    found = proof;
+  }
+  return found;
+}
