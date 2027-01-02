@@ -22,7 +22,7 @@ Or without a build step:
 
 ```html
 <script type="module">
-  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste@0.3/dist/index.js';
+  import { readCells } from 'https://cdn.jsdelivr.net/npm/cellpaste@0.4/dist/index.js';
 </script>
 ```
 
